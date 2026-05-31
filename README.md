@@ -142,4 +142,4 @@ Stack: Kotlin 2.3.20, JDK 21, Gradle 9.5, MongoDB Kotlin Coroutine driver 5.2.
 
 ## License
 
-TBD.
+MIT.
