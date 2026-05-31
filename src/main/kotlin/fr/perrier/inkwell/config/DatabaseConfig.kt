@@ -1,0 +1,40 @@
+package fr.perrier.inkwell.config
+
+import org.bukkit.configuration.file.FileConfiguration
+
+data class DatabaseConfig(
+    val uri: String,
+    val databaseName: String,
+    val factsCollection: String,
+    val pagesCollection: String,
+    val filesCollection: String,
+    val typewriterFolder: String,
+    val timeoutMs: Long,
+    val persistFacts: Boolean,
+    val persistPages: Boolean,
+    val persistSnippets: Boolean,
+    val factSyncIntervalSeconds: Long,
+) {
+    companion object {
+        fun from(config: FileConfiguration): DatabaseConfig {
+            val section = config.getConfigurationSection("database")
+                ?: error("Missing 'database' section in config.yml")
+            val storage = config.getConfigurationSection("storage")
+            return DatabaseConfig(
+                uri = section.getString("uri")
+                    ?: error("database.uri missing in config.yml"),
+                databaseName = section.getString("name")
+                    ?: error("database.name missing in config.yml"),
+                factsCollection = section.getString("facts_collection") ?: "facts",
+                pagesCollection = section.getString("pages_collection") ?: "pages",
+                filesCollection = section.getString("files_collection") ?: "files",
+                typewriterFolder = section.getString("typewriter_folder") ?: "Typewriter",
+                timeoutMs = section.getLong("timeout_ms", 5000L),
+                persistFacts = storage?.getBoolean("facts", true) ?: true,
+                persistPages = storage?.getBoolean("pages", true) ?: true,
+                persistSnippets = storage?.getBoolean("snippets", true) ?: true,
+                factSyncIntervalSeconds = storage?.getLong("fact_sync_interval_seconds", 3L) ?: 3L,
+            )
+        }
+    }
+}

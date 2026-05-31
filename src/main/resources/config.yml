@@ -1,0 +1,27 @@
+database:
+  uri: "mongodb://localhost:27017"
+  name: "inkwell"
+  # Collection holding player facts (FactStorage override).
+  facts_collection: "facts"
+  # Collection holding published Typewriter pages (one document per page).
+  pages_collection: "pages"
+  # Collection holding raw file blobs synced to/from disk (e.g. snippets.yml).
+  files_collection: "files"
+  # Name of the Typewriter plugin data folder, sibling of this plugin's folder.
+  typewriter_folder: "Typewriter"
+  timeout_ms: 5000
+
+# Choose what Typewriter state is persisted to MongoDB. Disable a feature to leave it on the
+# local disk (Typewriter's default behaviour) instead.
+storage:
+  # Player facts, shared per-player across the network (load on join, save on quit/stop).
+  facts: true
+  # Published Typewriter pages (the content/entries).
+  pages: true
+  # snippets.yml configuration.
+  snippets: true
+  # How often (seconds) each online player's facts are reconciled to MongoDB. This is what makes
+  # command-based changes (/tw facts set|add|reset) propagate across servers — gameplay changes are
+  # already instant. A change is only written when something actually changed, so idle cycles are
+  # cheap; lower it for snappier server-switches. Set to 0 to disable periodic syncing.
+  fact_sync_interval_seconds: 3

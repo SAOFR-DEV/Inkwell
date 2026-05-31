@@ -1,0 +1,15 @@
+name: Inkwell
+description: "Inkwell is a plugin that syncs Typewriter's data to MongoDB, allowing it to be shared across a network of servers."
+version: "${version}"
+author: "PerrierBottle"
+
+main: fr.perrier.inkwell.InkwellPlugin
+api-version: "1.21"
+
+# Must load AFTER Typewriter: we share its Koin GlobalContext + Kotlin runtime
+# and override its default FactStorage binding. Paper runs all onLoad() calls in
+# dependency order (Typewriter first → startKoin), then all onEnable() calls, so
+# our onLoad() registers the MongoFactStorage override before Typewriter resolves
+# FactStorage in onEnableAsync().
+depend:
+  - Typewriter
