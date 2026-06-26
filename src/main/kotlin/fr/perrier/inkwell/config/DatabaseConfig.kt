@@ -14,6 +14,12 @@ data class DatabaseConfig(
     val persistPages: Boolean,
     val persistSnippets: Boolean,
     val factSyncIntervalSeconds: Long,
+    // Optional credentials. When [username] is set they are applied as a separate MongoCredential,
+    // so the password never has to be URL-encoded into [uri]. Leave blank to authenticate purely
+    // through the connection string (or not at all). [authSource] defaults to [databaseName].
+    val username: String? = null,
+    val password: String? = null,
+    val authSource: String? = null,
 ) {
     companion object {
         fun from(config: FileConfiguration): DatabaseConfig {
@@ -25,6 +31,9 @@ data class DatabaseConfig(
                     ?: error("database.uri missing in config.yml"),
                 databaseName = section.getString("name")
                     ?: error("database.name missing in config.yml"),
+                username = section.getString("username")?.takeIf { it.isNotBlank() },
+                password = section.getString("password")?.takeIf { it.isNotBlank() },
+                authSource = section.getString("auth_source")?.takeIf { it.isNotBlank() },
                 factsCollection = section.getString("facts_collection") ?: "facts",
                 pagesCollection = section.getString("pages_collection") ?: "pages",
                 filesCollection = section.getString("files_collection") ?: "files",

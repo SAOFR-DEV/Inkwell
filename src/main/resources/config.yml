@@ -1,6 +1,12 @@
 database:
   uri: "mongodb://localhost:27017"
   name: "inkwell"
+  # Optional authentication. If your MongoDB requires a login, set these instead of embedding the
+  # credentials in the URI (no URL-encoding needed). Leave blank to skip auth. auth_source is the
+  # database the user was created in (often "admin", or the same as 'name'); blank defaults to 'name'.
+  username: ""
+  password: ""
+  auth_source: ""
   # Collection holding player facts (FactStorage override).
   facts_collection: "facts"
   # Collection holding published Typewriter pages (one document per page).
