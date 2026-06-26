@@ -139,6 +139,15 @@ Stack: Kotlin 2.3.20, JDK 21, Gradle 9.5, MongoDB Kotlin Coroutine driver 5.2.
   warning rather than crashing.
 - **No retry** on a MongoDB outage: errors are logged and the server keeps running, but data isn't
   persisted while the database is unreachable.
+- **Hot reload (PlugMan / `/reload`)**: works and won't lose facts — `onDisable` flushes every online
+  player before the plugin unloads. Inkwell deliberately does **not** close the MongoDB connection on a
+  runtime disable: Typewriter resolves Inkwell's `FactStorage` once via `by lazy` at *its own* startup
+  and caches it (`FactDatabase.storage`), so closing the client would leave that cached binding pointing
+  at a dead connection (`Mongo storeFacts failed: state should be: open`). Leaving it open keeps
+  Typewriter writing. **Caveat:** because that binding is cached, reloading Inkwell **alone** does not
+  re-point Typewriter at freshly-loaded code/config, and each reload leaves the previous load's
+  connection around until the JVM stops. For a clean state — and to pick up new code/config in the
+  Typewriter hook — **restart the server** (or reload Typewriter alongside Inkwell).
 
 ## License
 

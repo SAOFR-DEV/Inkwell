@@ -96,15 +96,19 @@ class InkwellPlugin : JavaPlugin() {
 
     override fun onDisable() {
         // Reconcile still-online players so deletions (e.g. /tw facts reset) reach the DB even when
-        // their quit doesn't fire before disable — Typewriter's shutdown flush is upsert-only.
+        // their quit doesn't fire before disable — Typewriter's shutdown flush is upsert-only. This
+        // runs on both a server stop and a runtime reload (PlugMan / /reload), so facts are never lost.
         factSync?.let { sync ->
             server.onlinePlayers.forEach { sync.flushAndEvict(it.uniqueId) }
         }
 
         backupAll()
 
-        // Do NOT close the MongoClient or unload the module: we disable before Typewriter, whose
-        // FactDatabase.shutdown() still calls our FactStorage afterwards. The JVM reclaims it on stop.
+        // Do NOT close the MongoClient or unload the Koin module here — on a *reload* as well as a stop.
+        // Typewriter resolves our FactStorage once via `by lazy` and caches it (FactDatabase.storage),
+        // and on shutdown it disables AFTER us and still calls that FactStorage. Closing the client on a
+        // runtime reload would leave Typewriter's cached binding pointing at a dead connection
+        // ("state should be: open"). Leaving it open keeps Typewriter working; the JVM reclaims it on stop.
         logger.info("Inkwell disabled")
     }
 
