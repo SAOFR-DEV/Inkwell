@@ -91,17 +91,34 @@ class MongoFactStorage(
         }
     }
 
-    /** Makes the DB match [facts] for one group only (upsert + delete-missing); other groups untouched. */
-    suspend fun reconcileGroup(groupId: String, facts: Collection<Pair<FactId, FactData>>) {
+    /**
+     * Reconciles one group's facts in the DB without touching other groups.
+     *
+     * [upserts] are the facts to write (the changed/persistable ones). [present] is the FULL set of
+     * facts this server currently holds in cache for the group — **including** ones it cannot persist
+     * right now (e.g. their entry isn't defined or isn't loaded on this server). Deletion is keyed on
+     * [present]: only facts ABSENT from it are removed. That means a fact the player genuinely no longer
+     * has (e.g. `/tw facts reset`), never a fact that merely failed this server's persistability check.
+     *
+     * Keying deletion on the *persistable* subset instead would wipe another server's facts from the
+     * shared store on every sync (load 10 → "synced 2" → 8 silently deleted) — the bug this guards.
+     */
+    suspend fun reconcileGroup(
+        groupId: String,
+        upserts: Collection<Pair<FactId, FactData>>,
+        present: Collection<FactId>,
+    ) {
         withContext(IO) {
             runCatching {
-                val keepKeys = facts.map { (id, _) -> compositeKey(id) }
+                val keepKeys = present.map { compositeKey(it) }
                 val groupFilter = Filters.eq("groupId", groupId)
                 if (keepKeys.isEmpty()) {
                     collection.deleteMany(groupFilter)
                 } else {
                     collection.deleteMany(Filters.and(groupFilter, Filters.nin("_id", keepKeys)))
-                    collection.bulkWrite(facts.map { (id, data) -> upsertOf(id, data) })
+                }
+                if (upserts.isNotEmpty()) {
+                    collection.bulkWrite(upserts.map { (id, data) -> upsertOf(id, data) })
                 }
             }.onFailure { logger.warning("Mongo reconcileGroup($groupId) failed: ${it.message}") }
         }

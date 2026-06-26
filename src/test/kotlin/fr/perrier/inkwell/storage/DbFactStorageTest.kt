@@ -5,6 +5,7 @@ import com.typewritermc.engine.paper.entry.entries.GroupId
 import com.typewritermc.engine.paper.facts.FactData
 import com.typewritermc.engine.paper.facts.FactId
 import fr.perrier.inkwell.config.DatabaseConfig
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -16,6 +17,7 @@ import org.testcontainers.containers.MongoDBContainer
 import org.testcontainers.utility.DockerImageName
 import java.time.LocalDateTime
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.logging.Logger
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -99,8 +101,8 @@ class DbFactStorageTest {
 
         storage.storeFacts(listOf(a to FactData(1, now), b to FactData(2, now), c to FactData(3, now)))
 
-        // grp1 now only has 'a' (updated); 'b' must be removed. grp2 must be untouched.
-        storage.reconcileGroup(grp1.id, listOf(a to FactData(10, now)))
+        // grp1 now only has 'a' (updated); 'b' is gone from the cache so it must be removed. grp2 untouched.
+        storage.reconcileGroup(grp1.id, upserts = listOf(a to FactData(10, now)), present = listOf(a))
 
         val loaded1 = storage.loadFactsForGroup(grp1.id)
         assertEquals(1, loaded1.size)
@@ -110,18 +112,58 @@ class DbFactStorageTest {
     }
 
     @Test
-    fun `reconcileGroup with empty set clears the group`() = runTest {
+    fun `reconcileGroup with empty present set clears the group`() = runTest {
         val now = LocalDateTime.parse("2026-05-23T10:30:00")
         val grp = GroupId(UUID.randomUUID())
         storage.storeFacts(listOf(FactId("x", grp) to FactData(1, now)))
 
-        storage.reconcileGroup(grp.id, emptyList())
+        storage.reconcileGroup(grp.id, upserts = emptyList(), present = emptyList())
 
         assertTrue(storage.loadFactsForGroup(grp.id).isEmpty())
     }
 
     @Test
+    fun `reconcileGroup keeps present facts it did not upsert (cross-server entries)`() = runTest {
+        val now = LocalDateTime.parse("2026-05-23T10:30:00")
+        val grp = GroupId(UUID.randomUUID())
+        val ids = (1..10).map { FactId("fact_$it", grp) }
+        storage.storeFacts(ids.mapIndexed { i, id -> id to FactData(i + 1, now) })
+
+        // This server can only persist 2 of the 10 (the other 8 entries aren't defined here), but all
+        // 10 are still present in its cache. The 8 it can't persist must NOT be deleted.
+        val upserts = listOf(ids[0] to FactData(100, now), ids[1] to FactData(200, now))
+        storage.reconcileGroup(grp.id, upserts = upserts, present = ids)
+
+        val loaded = storage.loadFactsForGroup(grp.id)
+        assertEquals(10, loaded.size)             // nothing lost
+        assertEquals(100, loaded[ids[0]]?.value)  // the 2 it owned were updated
+        assertEquals(200, loaded[ids[1]]?.value)
+        assertEquals(3, loaded[ids[2]]?.value)    // an untouched one keeps its original value
+    }
+
+    @Test
     fun `loadFacts returns empty in the per-player model`() = runTest {
         assertTrue(storage.loadFacts().isEmpty())
+    }
+
+    @Test
+    fun `a late flush after eviction never wipes a player's facts (server-switch race)`() {
+        val uuid = UUID.randomUUID()
+        val grp = GroupId(uuid)
+        val now = LocalDateTime.parse("2026-05-23T10:30:00")
+        val kills = FactId("kills", grp)
+        runBlocking { storage.storeFacts(listOf(kills to FactData(7, now))) }
+
+        // FactSessionSync over an in-memory stand-in for Typewriter's FactDatabase cache.
+        val cache = ConcurrentHashMap<FactId, FactData>()
+        val sync = FactSessionSync(storage, Logger.getLogger("FactSessionSyncTest")) { cache }
+
+        sync.loadInto(uuid)        // server loads the player on connect
+        sync.flushAndEvict(uuid)   // player switches away -> facts flushed and evicted
+        sync.flush(uuid)           // a periodic flush captured just before the quit fires late
+
+        // The player is no longer owned by this server, so the late flush must be a no-op.
+        val loaded = runBlocking { storage.loadFactsForGroup(uuid.toString()) }
+        assertEquals(7, loaded[kills]?.value)
     }
 }
