@@ -13,3 +13,5 @@ api-version: "1.21"
 # FactStorage in onEnableAsync().
 depend:
   - Typewriter
+softdepend:
+  - PlaceholderAPI

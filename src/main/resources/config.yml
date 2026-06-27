@@ -13,6 +13,9 @@ database:
   pages_collection: "pages"
   # Collection holding raw file blobs synced to/from disk (e.g. snippets.yml).
   files_collection: "files"
+  # Collection mapping each fact entry's id to its name, so a server without a page can still resolve a
+  # fact by name for display (PlaceholderAPI). Upsert-only and shared across the network.
+  catalog_collection: "fact_catalog"
   # Name of the Typewriter plugin data folder, sibling of this plugin's folder.
   typewriter_folder: "Typewriter"
   timeout_ms: 5000
@@ -26,6 +29,13 @@ storage:
   pages: true
   # snippets.yml configuration.
   snippets: true
+  # Publish this server's fact-entry names to the catalog AND register the %inkwell_fact_<name>%
+  # placeholder. The consuming server must also have facts: true (the value comes from the fact cache).
+  fact_catalog: true
+  # How often (seconds) each server republishes its catalog and reloads the name->id map.
+  catalog_refresh_seconds: 300
+  # Value returned by %inkwell_fact_<name>% when the fact is unknown on the network or unset for the player.
+  fact_placeholder_default: "0"
   # How often (seconds) each online player's facts are reconciled to MongoDB. This is what makes
   # command-based changes (/tw facts set|add|reset) propagate across servers — gameplay changes are
   # already instant. A change is only written when something actually changed, so idle cycles are

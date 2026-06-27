@@ -20,6 +20,12 @@ data class DatabaseConfig(
     val username: String? = null,
     val password: String? = null,
     val authSource: String? = null,
+    // Cross-server fact display. The catalog maps each fact entry's generated id to its name so a
+    // server without the defining page can resolve a fact by name. Upsert-only, network-shared.
+    val catalogCollection: String = "fact_catalog",
+    val persistFactCatalog: Boolean = true,
+    val catalogRefreshSeconds: Long = 300,
+    val factPlaceholderDefault: String = "0",
 ) {
     companion object {
         fun from(config: FileConfiguration): DatabaseConfig {
@@ -34,6 +40,10 @@ data class DatabaseConfig(
                 username = section.getString("username")?.takeIf { it.isNotBlank() },
                 password = section.getString("password")?.takeIf { it.isNotBlank() },
                 authSource = section.getString("auth_source")?.takeIf { it.isNotBlank() },
+                catalogCollection = section.getString("catalog_collection") ?: "fact_catalog",
+                persistFactCatalog = storage?.getBoolean("fact_catalog", true) ?: true,
+                catalogRefreshSeconds = storage?.getLong("catalog_refresh_seconds", 300L) ?: 300L,
+                factPlaceholderDefault = storage?.getString("fact_placeholder_default") ?: "0",
                 factsCollection = section.getString("facts_collection") ?: "facts",
                 pagesCollection = section.getString("pages_collection") ?: "pages",
                 filesCollection = section.getString("files_collection") ?: "files",
