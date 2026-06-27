@@ -1,7 +1,13 @@
 # Cross-server fact placeholder — design
 
 **Date:** 2026-06-27
-**Status:** Approved (design), pending implementation plan
+**Status:** Implemented, then simplified — see update note below.
+
+> **Update (2026-06-28):** the name→id catalog described below was dropped at the user's request. The
+> placeholder now takes the entry **id** directly (`%inkwell_fact_<entryId>%`) and reads the value from the
+> already-loaded fact cache, so `MongoFactCatalog`, `FactCatalogPublisher`, the consumer-side catalog
+> refresh, and the `catalog_collection` / `catalog_refresh_seconds` config were removed. The `fact_catalog`
+> toggle became `fact_placeholder`. Everything below about the catalog is historical context.
 
 ## Problem
 

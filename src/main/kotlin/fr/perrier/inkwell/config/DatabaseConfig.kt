@@ -20,11 +20,9 @@ data class DatabaseConfig(
     val username: String? = null,
     val password: String? = null,
     val authSource: String? = null,
-    // Cross-server fact display. The catalog maps each fact entry's generated id to its name so a
-    // server without the defining page can resolve a fact by name. Upsert-only, network-shared.
-    val catalogCollection: String = "fact_catalog",
-    val persistFactCatalog: Boolean = true,
-    val catalogRefreshSeconds: Long = 300,
+    // Cross-server fact display: register the %inkwell_fact_<entryId>% PlaceholderAPI placeholder, which
+    // reads a fact's value by entry id from the player's loaded cache (works on servers without the page).
+    val factPlaceholderEnabled: Boolean = true,
     val factPlaceholderDefault: String = "0",
 ) {
     companion object {
@@ -40,9 +38,7 @@ data class DatabaseConfig(
                 username = section.getString("username")?.takeIf { it.isNotBlank() },
                 password = section.getString("password")?.takeIf { it.isNotBlank() },
                 authSource = section.getString("auth_source")?.takeIf { it.isNotBlank() },
-                catalogCollection = section.getString("catalog_collection") ?: "fact_catalog",
-                persistFactCatalog = storage?.getBoolean("fact_catalog", true) ?: true,
-                catalogRefreshSeconds = storage?.getLong("catalog_refresh_seconds", 300L) ?: 300L,
+                factPlaceholderEnabled = storage?.getBoolean("fact_placeholder", true) ?: true,
                 factPlaceholderDefault = storage?.getString("fact_placeholder_default") ?: "0",
                 factsCollection = section.getString("facts_collection") ?: "facts",
                 pagesCollection = section.getString("pages_collection") ?: "pages",

@@ -6,9 +6,7 @@ import com.typewritermc.engine.paper.facts.FactId
 import com.typewritermc.engine.paper.facts.FactStorage
 import fr.perrier.inkwell.config.DatabaseConfig
 import fr.perrier.inkwell.storage.FactCacheAccess
-import fr.perrier.inkwell.storage.FactCatalogPublisher
 import fr.perrier.inkwell.storage.FactSessionSync
-import fr.perrier.inkwell.storage.MongoFactCatalog
 import fr.perrier.inkwell.storage.MongoFactStorage
 import fr.perrier.inkwell.storage.MongoFileSync
 import fr.perrier.inkwell.storage.MongoPageSync
@@ -25,12 +23,8 @@ class InkwellPlugin : JavaPlugin() {
     private var pageSync: MongoPageSync? = null
     private var fileSync: MongoFileSync? = null
     private var factSync: FactSessionSync? = null
-    private var catalogPublisher: FactCatalogPublisher? = null
     private lateinit var databaseConfig: DatabaseConfig
     private lateinit var snippetsFile: File
-
-    @Volatile
-    private var catalogMap: Map<String, String> = emptyMap()
 
     // Reflected once on first placeholder use; the FactDatabase.cache reference is stable thereafter.
     private val factCache: MutableMap<FactId, FactData>? by lazy { FactCacheAccess.reflect(logger) }
@@ -71,16 +65,9 @@ class InkwellPlugin : JavaPlugin() {
     }
 
     override fun onEnable() {
-        // On a Typewriter publish: back up pages/snippets AND republish the fact catalog (content
-        // changes may add/rename fact entries). Each leg is independently gated and no-ops if disabled.
-        if (databaseConfig.persistPages || databaseConfig.persistSnippets || databaseConfig.persistFactCatalog) {
-            server.pluginManager.registerEvents(
-                StagingPublishListener {
-                    backupAll()
-                    catalogPublisher?.publish()
-                },
-                this,
-            )
+        // Push pages to Mongo whenever Typewriter publishes its staging state.
+        if (databaseConfig.persistPages || databaseConfig.persistSnippets) {
+            server.pluginManager.registerEvents(StagingPublishListener(::backupAll), this)
         }
 
         // Per-player fact sync: load a player's facts on connect, save them on quit (network-shared).
@@ -96,7 +83,7 @@ class InkwellPlugin : JavaPlugin() {
             }
         }
 
-        if (databaseConfig.persistFactCatalog) startFactCatalog()
+        if (databaseConfig.factPlaceholderEnabled) startFactPlaceholder()
 
         logger.info("Inkwell enabled")
     }
@@ -117,33 +104,18 @@ class InkwellPlugin : JavaPlugin() {
     }
 
     /**
-     * Brings up the cross-server fact catalog: publishes this server's persistable fact entries (id->name)
-     * to Mongo on a timer + on publish, keeps a local name->id map refreshed, and registers the
-     * %inkwell_fact_<name>% placeholder if PlaceholderAPI is installed. The placeholder reads values from
-     * Typewriter's already-loaded fact cache, so it needs no Mongo I/O per render.
+     * Registers the %inkwell_fact_<entryId>% placeholder if PlaceholderAPI is installed. It reads a fact's
+     * value by entry id straight from Typewriter's already-loaded fact cache (Inkwell loads every player's
+     * facts on join, even for entries this server doesn't define), so it needs no database I/O per render.
      */
-    private fun startFactCatalog() {
-        val db = GlobalContext.get().get<MongoDatabase>()
-        val catalog = MongoFactCatalog(db, databaseConfig, logger)
-        val publisher = FactCatalogPublisher(catalog, logger)
-        catalogPublisher = publisher
-
-        val refreshTicks = (databaseConfig.catalogRefreshSeconds * 20L).coerceAtLeast(1L)
-        // Publish our entries (delayed start lets Typewriter finish loading content; an early empty scan
-        // simply no-ops and the next tick succeeds), then on the refresh cadence.
-        server.scheduler.runTaskTimerAsynchronously(this, Runnable { publisher.publish() }, 100L, refreshTicks)
-        // Keep the consumer-side name->id map fresh; on Mongo failure loadAll() returns empty, so guard it.
-        server.scheduler.runTaskTimerAsynchronously(this, Runnable {
-            runBlocking { catalog.loadAll() }.takeIf { it.isNotEmpty() }?.let { catalogMap = it }
-        }, 20L, refreshTicks)
-
-        if (server.pluginManager.getPlugin("PlaceholderAPI") != null) {
-            val resolver = FactPlaceholderResolver({ catalogMap }, { factCache }, databaseConfig.factPlaceholderDefault)
-            InkwellPlaceholderExpansion(resolver, description.version).register()
-            logger.info("Registered PlaceholderAPI expansion 'inkwell' (%inkwell_fact_<name>%)")
-        } else {
-            logger.info("PlaceholderAPI not found — %inkwell_fact_<name>% placeholder disabled")
+    private fun startFactPlaceholder() {
+        if (server.pluginManager.getPlugin("PlaceholderAPI") == null) {
+            logger.info("PlaceholderAPI not found — %inkwell_fact_<id>% placeholder disabled")
+            return
         }
+        val resolver = FactPlaceholderResolver({ factCache }, databaseConfig.factPlaceholderDefault)
+        InkwellPlaceholderExpansion(resolver, description.version).register()
+        logger.info("Registered PlaceholderAPI expansion 'inkwell' (%inkwell_fact_<id>%)")
     }
 
     override fun onDisable() {

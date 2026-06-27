@@ -14,9 +14,9 @@ the player to the next.
 - **Pages** → MongoDB. The published Typewriter content is restored to disk before Typewriter reads it
   and pushed back whenever you publish.
 - **Snippets** → `snippets.yml` synced to MongoDB.
-- **Fact placeholders** → read any persisted fact on *any* server (even one without the defining page)
-  via PlaceholderAPI: `%inkwell_fact_<name>%`. A small `fact_catalog` collection syncs each fact's
-  name→id; the value comes from the player's already-loaded fact cache (no per-render database hit).
+- **Fact placeholder** → read any persisted fact on *any* server (even one without the defining page)
+  via PlaceholderAPI: `%inkwell_fact_<entryId>%`. The value comes from the player's already-loaded fact
+  cache (no database hit), keyed by the entry's id.
 - **Per-feature toggles** — enable only what you need; anything disabled stays on local disk (Typewriter's
   default behaviour).
 
@@ -90,23 +90,23 @@ them from MongoDB **before** Typewriter loads, and pushes them back when you pub
 (`StagingChangeEvent`) and on shutdown. MongoDB is the source of truth; on first run an existing local
 copy is seeded into the database.
 
-### Fact placeholders (cross-server display)
+### Fact placeholder (cross-server display)
 
 `/tw facts query <name>` only works where the fact's **entry** is defined (i.e. its page is present), so a
 hub that doesn't run a floor's quest content answers `Could not find entry` even though the value followed
-the player. To display such facts without copying pages between servers, enable `storage.fact_catalog` and
-use PlaceholderAPI:
+the player. To display such facts without copying pages between servers, enable `storage.fact_placeholder`
+and use PlaceholderAPI with the entry's **id**:
 
 ```
-%inkwell_fact_<name>%      e.g. %inkwell_fact_p1_p01_kill_objective_statut%
+%inkwell_fact_<entryId>%
 ```
 
-Servers that define the entries publish a `name → id` catalog to MongoDB (upsert-only — a server never
-prunes entries it doesn't have). Any server resolves the name to an id from that catalog and reads the
-value straight from the connecting player's loaded fact cache. The consuming server must also run with
-`storage.facts: true`. Returns `fact_placeholder_default` (default `"0"`) when the fact is unknown
-network-wide or unset for the player. The placeholder serves the **online player being rendered**; offline
-players / other-player leaderboards are out of scope.
+The value is read straight from the connecting player's loaded fact cache (Inkwell loads every player's
+facts on join regardless of whether the entry is defined locally), so there is no database hit per render.
+The consuming server must run with `storage.facts: true`. Returns `fact_placeholder_default` (default
+`"0"`) when the fact is unset for the player. Find an entry's id in its Typewriter page JSON (the entry's
+`"id"` field) or in MongoDB: `db.facts.find({ groupId: "<player-uuid>" })`. The placeholder serves the
+**online player being rendered**.
 
 ## Data model
 
