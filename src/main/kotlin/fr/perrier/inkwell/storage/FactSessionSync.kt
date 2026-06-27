@@ -4,10 +4,8 @@ import com.typewritermc.core.entries.Query
 import com.typewritermc.engine.paper.entry.entries.ExpirableFactEntry
 import com.typewritermc.engine.paper.entry.entries.PersistableFactEntry
 import com.typewritermc.engine.paper.facts.FactData
-import com.typewritermc.engine.paper.facts.FactDatabase
 import com.typewritermc.engine.paper.facts.FactId
 import kotlinx.coroutines.runBlocking
-import org.koin.core.context.GlobalContext
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.logging.Logger
@@ -30,7 +28,7 @@ import java.util.logging.Logger
 class FactSessionSync(
     private val storage: MongoFactStorage,
     private val logger: Logger,
-    cacheProvider: () -> MutableMap<FactId, FactData>? = { reflectFactCache(logger) },
+    cacheProvider: () -> MutableMap<FactId, FactData>? = { FactCacheAccess.reflect(logger) },
 ) {
     private val cache: MutableMap<FactId, FactData>? by lazy(cacheProvider)
 
@@ -119,17 +117,5 @@ class FactSessionSync(
         if (!entry.canPersist(id, data)) return false
         if (entry is ExpirableFactEntry && entry.hasExpired(id, data)) return false
         return true
-    }
-
-    companion object {
-        @Suppress("UNCHECKED_CAST")
-        private fun reflectFactCache(logger: Logger): MutableMap<FactId, FactData>? =
-            runCatching {
-                val factDatabase = GlobalContext.get().get<FactDatabase>()
-                val field = FactDatabase::class.java.getDeclaredField("cache").apply { isAccessible = true }
-                field.get(factDatabase) as MutableMap<FactId, FactData>
-            }.onFailure {
-                logger.severe("Could not access FactDatabase cache via reflection — cross-server facts disabled: ${it.message}")
-            }.getOrNull()
     }
 }
