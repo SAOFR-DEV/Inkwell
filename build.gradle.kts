@@ -12,6 +12,7 @@ repositories {
     maven("https://repo.papermc.io/repository/maven-public/") { name = "papermc" }
     maven("https://maven.typewritermc.com/beta") { name = "typewriter-beta" }
     maven("https://maven.typewritermc.com/releases") { name = "typewriter-releases" }
+    maven("https://repo.extendedclip.com/releases/") { name = "placeholderapi" }
 }
 
 dependencies {
@@ -19,6 +20,7 @@ dependencies {
     compileOnly("com.typewritermc:engine-paper:0.9.0") { isTransitive = false }
     // engine-core gives us Query (to filter persistable facts on player quit, like Typewriter does).
     compileOnly("com.typewritermc:engine-core:0.9.0") { isTransitive = false }
+    compileOnly("me.clip:placeholderapi:2.11.6")
     compileOnly("io.insert-koin:koin-core:3.5.6")
     compileOnly("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.1")
     compileOnly("org.jetbrains.kotlinx:kotlinx-serialization-core:1.7.3")

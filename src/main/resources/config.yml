@@ -1,6 +1,12 @@
 database:
   uri: "mongodb://localhost:27017"
   name: "inkwell"
+  # Optional authentication. If your MongoDB requires a login, set these instead of embedding the
+  # credentials in the URI (no URL-encoding needed). Leave blank to skip auth. auth_source is the
+  # database the user was created in (often "admin", or the same as 'name'); blank defaults to 'name'.
+  username: ""
+  password: ""
+  auth_source: ""
   # Collection holding player facts (FactStorage override).
   facts_collection: "facts"
   # Collection holding published Typewriter pages (one document per page).
@@ -20,6 +26,11 @@ storage:
   pages: true
   # snippets.yml configuration.
   snippets: true
+  # Register the %inkwell_fact_<entryId>% placeholder (PlaceholderAPI). Reads a fact's value by entry id
+  # from the player's loaded cache, so it works on servers without the defining page. Needs facts: true.
+  fact_placeholder: true
+  # Value returned by %inkwell_fact_<entryId>% when the fact is unset for the player.
+  fact_placeholder_default: "0"
   # How often (seconds) each online player's facts are reconciled to MongoDB. This is what makes
   # command-based changes (/tw facts set|add|reset) propagate across servers — gameplay changes are
   # already instant. A change is only written when something actually changed, so idle cycles are

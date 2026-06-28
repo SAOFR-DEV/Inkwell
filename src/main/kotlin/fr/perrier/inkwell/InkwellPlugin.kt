@@ -1,8 +1,11 @@
 package fr.perrier.inkwell
 
 import com.mongodb.kotlin.client.coroutine.MongoDatabase
+import com.typewritermc.engine.paper.facts.FactData
+import com.typewritermc.engine.paper.facts.FactId
 import com.typewritermc.engine.paper.facts.FactStorage
 import fr.perrier.inkwell.config.DatabaseConfig
+import fr.perrier.inkwell.storage.FactCacheAccess
 import fr.perrier.inkwell.storage.FactSessionSync
 import fr.perrier.inkwell.storage.MongoFactStorage
 import fr.perrier.inkwell.storage.MongoFileSync
@@ -22,6 +25,9 @@ class InkwellPlugin : JavaPlugin() {
     private var factSync: FactSessionSync? = null
     private lateinit var databaseConfig: DatabaseConfig
     private lateinit var snippetsFile: File
+
+    // Reflected once on first placeholder use; the FactDatabase.cache reference is stable thereafter.
+    private val factCache: MutableMap<FactId, FactData>? by lazy { FactCacheAccess.reflect(logger) }
 
     override fun onLoad() {
         saveDefaultConfig()
@@ -76,6 +82,9 @@ class InkwellPlugin : JavaPlugin() {
                 logger.warning("FactStorage is not MongoFactStorage — per-player fact sync disabled")
             }
         }
+
+        if (databaseConfig.factPlaceholderEnabled) startFactPlaceholder()
+
         logger.info("Inkwell enabled")
     }
 
@@ -94,17 +103,36 @@ class InkwellPlugin : JavaPlugin() {
         }, ticks, ticks)
     }
 
+    /**
+     * Registers the %inkwell_fact_<entryId>% placeholder if PlaceholderAPI is installed. It reads a fact's
+     * value by entry id straight from Typewriter's already-loaded fact cache (Inkwell loads every player's
+     * facts on join, even for entries this server doesn't define), so it needs no database I/O per render.
+     */
+    private fun startFactPlaceholder() {
+        if (server.pluginManager.getPlugin("PlaceholderAPI") == null) {
+            logger.info("PlaceholderAPI not found — %inkwell_fact_<id>% placeholder disabled")
+            return
+        }
+        val resolver = FactPlaceholderResolver({ factCache }, databaseConfig.factPlaceholderDefault)
+        InkwellPlaceholderExpansion(resolver, description.version).register()
+        logger.info("Registered PlaceholderAPI expansion 'inkwell' (%inkwell_fact_<id>%)")
+    }
+
     override fun onDisable() {
         // Reconcile still-online players so deletions (e.g. /tw facts reset) reach the DB even when
-        // their quit doesn't fire before disable — Typewriter's shutdown flush is upsert-only.
+        // their quit doesn't fire before disable — Typewriter's shutdown flush is upsert-only. This
+        // runs on both a server stop and a runtime reload (PlugMan / /reload), so facts are never lost.
         factSync?.let { sync ->
             server.onlinePlayers.forEach { sync.flushAndEvict(it.uniqueId) }
         }
 
         backupAll()
 
-        // Do NOT close the MongoClient or unload the module: we disable before Typewriter, whose
-        // FactDatabase.shutdown() still calls our FactStorage afterwards. The JVM reclaims it on stop.
+        // Do NOT close the MongoClient or unload the Koin module here — on a *reload* as well as a stop.
+        // Typewriter resolves our FactStorage once via `by lazy` and caches it (FactDatabase.storage),
+        // and on shutdown it disables AFTER us and still calls that FactStorage. Closing the client on a
+        // runtime reload would leave Typewriter's cached binding pointing at a dead connection
+        // ("state should be: open"). Leaving it open keeps Typewriter working; the JVM reclaims it on stop.
         logger.info("Inkwell disabled")
     }
 
